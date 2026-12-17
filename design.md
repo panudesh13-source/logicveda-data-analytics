@@ -1,92 +1,296 @@
-# Proposed Design Document: HarvestIQ Phase 1 — Saurashtra Kapas Data Analytics
+# Proposed Design Document: HarvestIQ Phase 1, Saurashtra Kapas Data Analytics
 
 Client: Saurashtra Cotton Ginning and Pressing Pvt. Ltd. (Gondal, Rajkot)
+Client contact: Hetal Patel, Finance Head
+Release target: Phase 1 (v1.0.0)
+Status: Proposed design, pending written client approval
+Date sent to client: [DD/MM/2025]
+Prepared by: [Your name]
+Single point of contact: [Your name]
 
-Contact: Hetal Patel, Finance Head
+---
 
-Release Target: Phase 1 (v1.0.0)
+## Purpose and scope
 
-Status: Proposed Design — Pending Client Approval
+This document describes the Phase 1 (v1.0.0) data pipeline and market analytics for Saurashtra Cotton Ginning and Pressing Pvt. Ltd.
 
-Date Sent to client:15/12/2026
+The pipeline loads the 12 monthly purchase files (SCGP_kapas_purchases_Dec25_Nov26.zip), checks every row, and compares each purchase with the same-day, same-grade APMC price for its market:
 
-## 1. Proposed Scope & FirstSlice Gate
+- Gondal yard purchases are compared with Gondal APMC.
+- Gate purchases are compared with Rajkot APMC.
 
-This document describes the phase 1(v1.0.0) data pipeline & market analytics plan that I’m proposing to implement at ‘Saurashtra Cotton Gining And Pressing Pvt.Ltd’. We’ll analyse the 12-monthly-purchase-files(SCGP_kapas_purchases_Dec25_Nov26.zip), compare them against daily Gondal APMC and Rajkot APMC market prices based on purchase location.
+The client's questions are: does the factory pay above the Rajkot market to keep farmers, and what does it cost?
 
-We’ve only inspected the first monthly slice (SCGP_kapas_2026_01.csv) to understand the schema. Please approve this initial design by writing back before we proceed further  we will be holding off on implementing everything else right now until then. Also note that forecasting is outside the scope for phase-1, but will come into play in release-2.0.
+Forecasting is outside the scope of Phase 1 and is planned for Release 2.0.
 
-## 2. Proposed Dataflow
+## First slice and approval
 
-Input Files to Ingest:
+The first slice is SCGP_kapas_2025_12.csv (December 2025, 563 rows, 18 columns). It is the only file processed so far.
 
-Data Sources:
+SCGP_kapas_2026_01.csv was opened by mistake during schema inspection. It has not been processed, and none of its rows appear in any table or count in this document.
 
-- Twelve monthly Purchase CSVs from SCGP_kapas_purchases_Dec25_Nov26.zip (same format as SCGP_kapas_2026_01.csv – see below)
-    - Columns:
-        - TXN_NO | TXN_DATE | TYPE | PARTY_CODE | PARTY_NAME | MOBILE | VILLAGE | VARIETY | GRADE | QTY | UNIT | RATE | AMOUNT | MARKET | PAY_DATE | REMARKS | MOISTURE | DEDUCTION_KG
+No build work beyond the first slice starts until the client approves this design in writing. A verbal OK does not count. An email reply or written OK is required, and the approval date is recorded in this document and on the platform.
 
-- Client Business Requirements document [PDF]
-(SaurashtraGinBRDv1.0.pdf), and report templates (SaurashtraGin_report_formats.pdf)
+## Source files
 
-- Public daily Gondal APMC and Rajkot APMC prices and arrivals from Agmarknet/data.gov.in. covering the 12-month period 
-We will log where we obtained them and on what day (and if there were any days they didn’t have data for a particular market). We will NOT do manual edits to this data.
+- 12 monthly purchase CSVs from SCGP_kapas_purchases_Dec25_Nov26.zip. Same format as SCGP_kapas_2025_12.csv, with 18 columns: TXN_NO, TXN_DATE, TYPE, PARTY_CODE, PARTY_NAME, MOBILE, VILLAGE, VARIETY, GRADE, QTY, UNIT, RATE, AMOUNT, MARKET, PAY_DATE, REMARKS, MOISTURE, DEDUCTION_KG.
+- Client Business Requirements Document (SaurashtraGinBRDv1.0.pdf) and report templates (SaurashtraGin_report_formats.pdf).
+- Public daily Gondal APMC and Rajkot APMC prices and arrivals, from Agmarknet and data.gov.in (see Public market data).
 
-## Planned Cleaning & Standardization Steps:
+## Data flow
 
-Standardise mixed date formats e.g., ‘1-Jan26’, ‘2026-01-21’ to one ISO date format e.g., YYYY-MM-DD.
-Convert Mixed Quantity Units - Kg / Man (1Man = 20kg) to uniform weight & rate basis
-Retain code-based farmer identifiers (PARTY_CODE), strip out personal identifiers (PARTY_NAME, MOBILE) ensuring that no PII gets introduced into analytic tables, logs and repository.
-**Moisture & Deduction Parsing:**
-Convert `MOISTURE = "High"` to 12% and set an explicit data-quality flag on the row. Convert percentage entries in `DEDUCTION_KG` (such as `"1%"`) into **1% of transaction weight** in kg.
-**Quarantine & Row Reconciliation:** Isolate unresolved, incomplete, duplicate, or test records into a quarantine table with explicit reason codes until details are confirmed, reconciling total_input_rows == clean_loaded_rows + quarantined_rows per file.
-**Location-Based APMC Benchmark Join:** 
-Join Gondal yard purchases to same-day, same-grade Gondal APMC prices, and Gate purchases to same-day, same-grade Rajkot APMC prices.
- **Planned Output Tables:**
- Parquet files queried via DuckDB, separating raw/quarantined records from clean warehouse dimension/fact tables and weekly/monthly summary tables powering the Streamlit dashboard, findings report (up to 6 pages), populated report templates, and data quality note.
-Planned Output Tables:
+Input: the source files listed above.
 
-Parquet file queries with DuckDB - separate out raw / quarantined record vs clean analytical dimesion / fact tables as well as create weekly / monthly summary tables for the streamlit dashboard, findings report (up to six pages) & data quality note
+Cleaning steps, in order:
 
-## 3. Planned Tables
-Raw & Quarantine Layer (stored locally outside Git; zero PII in logs or outputs):
+1. Read every column as text. PARTY_NAME and MOBILE are dropped when the clean working data is built, so they never enter analytic tables, logs or outputs.
+2. Standardise dates to ISO YYYY-MM-DD. Mixed formats in the file include 20-Dec-25, 2025-12-23, 5-Dec-25, 30-12-2025 and 26/12/25. Dates are read day-first (DD/MM/YY), which the file supports (for example 30-12-2025 and 06/01/26).
+3. Standardise units to Man: Kg ÷ 20 = Man; Qtl × 5 = Man; Man as recorded.
+4. Set the rate basis per row using the amount check in Checks. The UNIT column does not reliably show the rate basis, so the basis is decided from AMOUNT.
+5. Keep PARTY_CODE as the farmer identifier.
+6. Moisture: "High" becomes 12% and the row is flagged. A number or a number with % becomes a numeric percentage. Blank moisture is quarantined.
+7. Deductions: a plain number is kg. A value with a percent sign (for example "1%") is 1% of the transaction weight, converted to kg. Blank deduction is quarantined.
+8. Route each row to exactly one bucket: clean, quarantined, or excluded (sales).
+9. Benchmark join: Gondal yard purchases are matched to the same-day, same-grade Gondal APMC price. Gate purchases are matched to the same-day, same-grade Rajkot APMC price.
 
-Data Source Names
- Raw_kapas_purchases – 100% of raw data rows without modification including source file name & load time stamp.
- Raw_APMC_prices – Daily Gondal APMC, Rajkot APMC prices & arrivals without modification including source metadata & ‘missingday’ audit logs 
- Quarantined_records - Data rows quarantined for various reasons during data validation including duplicates, tests, bad data formats / numbers, etc., along w/reason codes & recons
-Clean Warehouse Layer (Built as DuckDB over parquet files using documented sql)
+Output: Parquet files, queried with DuckDB. Raw and quarantined records are kept separate from the clean dimension and fact tables. Weekly and monthly summary tables feed the Streamlit dashboard, the findings report (up to six pages), the populated report templates, and the data quality note.
 
-Calendar dimensions (day/week/month/season)
-Standardized kapas variety/grade lookup table
-Anonymized farmer reference(PARTY_CODE/VILLAGE), exclude PARTY_NAME/MOBILE
+## Tables and how they are built
 
-dim_APMC_calendar_audit : Trading Days, Missing Gondal APMC and Rajkot APMC Dates & Fetch Timestamps 
+Build order: raw load, then validate, then quarantine or clean, then fact table, then weekly summary.
 
-fact_kapas_purchases : Validated Purchase Transactions (TXN_NO, Standardized Dates, Unified Weights/Rates, Moisture Readings, Deductions, Net Weight, Amount, Payment Delay, APMC Benchmark Comparisons) 
-fact_kapas_purchases: Validated purchase transactions (TXN_NO, standardized dates, unified weights/rates, moisture readings, imputed-moisture flag, weight deductions, net weight, amount, separate 1% broker commission, calendar-day payment delay, matched APMC market, and benchmark comparisons).
-agg_weekly_price_comparison - weekly rollups that compare the price of buying at factories with Rajkot APMC’s,Gondal APMC's & calculate total rupee variances
+**Step 1: Raw and quarantine layer (stored locally, outside Git)**
 
-## 4. Planned Measures
+- Raw_kapas_purchases: every source row, unchanged, with source file name and load timestamp. This copy contains PARTY_NAME and MOBILE, so it stays on the local machine only. It is never committed to Git or shared.
+- Raw_APMC_prices: daily Gondal APMC and Rajkot APMC prices and arrivals, unchanged, with source metadata and a missing-day audit log.
+- Quarantined_records: every rejected row, with its source line number, TXN_NO, one reason code, and the row counts for its file. It holds no names or mobile numbers.
 
-Each metric here will be defined just once in this metrics layer but re-used over many SQL queries, reports, and dashboard.
+**Step 2: Clean warehouse layer (DuckDB over Parquet, built with documented SQL)**
 
-8% Standard Moisture Deduction: Apply a 1% weight reduction for each full percentage point of moisture above 8% before comparing against the matched same-day, same-grade APMC price (using 12% for "High" moisture rows, with those rows flagged).
-Normalized Price per 20 kg Man & Market Spread: Calculate the effective price paid per 20 kg man on an 8% moisture-adjusted basis and compare it against the same-day Gondal APMC rate (for Gondal yard purchases) or Rajkot APMC rate (for Gate purchases) for the same grade, tracking per-man spread and total cost impact.
-Broker Commission (1% Separate): Compare broker purchases against the APMC benchmark on the same base price basis as direct purchases, while tracking the 1% broker commission as a separate cost component on top of the purchase price (excluded from the per-man kapas rate).
-Payment Delay & BRD Operational Measures:Calculate payment delays (PAY_DATE minus TXN_DATE) in calendar days, alongside margins and client-specific measures defined in SaurashtraGin-BRD-v1.0.pdf (moisture deductions, rejections, holding stock, storage return, and net realisation).
-Calculate all client specific metrics as specified in SaurashtraGinBRDv1.0.pdf (moisture deductions /rejections/holdings/stock/ storage return/ net realisation etc.)
+- dim_calendar: date, day, week, month, season.
+- dim_variety_grade: standard variety and grade lookup, using the proposed mappings in the Decision log until the client confirms them.
+- dim_farmer: PARTY_CODE and VILLAGE only. PARTY_NAME and MOBILE are excluded.
+- dim_APMC_calendar_audit: trading days, missing Gondal and Rajkot dates, and fetch timestamps.
+- fact_kapas_purchases: one row per clean purchase. Columns: TXN_NO, TXN_DATE, PAY_DATE, payment delay in days, VARIETY, GRADE, MARKET, benchmark market, MOISTURE, High flag, weight in Man, deduction kg, net weight in Man, rate per Man, AMOUNT, broker commission (separate), 8%-adjusted weight, APMC benchmark rate per Man, and spread.
+- agg_weekly_price_comparison: weekly roll-up of factory purchase prices against Gondal APMC and Rajkot APMC, with the total rupee variance.
 
-## 5. Planned Validation & Quality Checks
+Every table is built with SQL saved in the repository, so each table can be rebuilt from the raw layer.
 
-Schema & Column Checks (pandera)
- Run automated checks at each pipeline execution step to ensure correct data types,
-required / non_null fields, valid date range, nonnegative quantity/rate/amount,
-valid moisture/deduction format, etc.
- Quarantine / detect duplicates and test rows and label them appropriately
- Ensure total_input_rows = clean_loaded_rows + quarantined_rows for all files
+## Row accounting
 
-Market Data & Privacy Checks
- Record Agmarknet/APMC trading day where data was missing from source file without manual editing of sources
- Verify no personal data (e.g., PARTY_NAME, MOBILE or anything else considered “PII”) appears anywhere including code/logs/output/Git repo
-Decision Log (decision_log.md): Maintain an explicit log documenting all interim assumptions and proposed mappings—including Gondal vs. Rajkot APMC routing, 1% separate broker commission, "High" = 12% flagged moisture, "1%" weight deduction, Kapas Kharidi/Purchase inclusion (excluding sales), calendar-day payment delay calculation, quarantined pending records, and proposed variety/grade mappings for client confirmation.
+Every row in every file must be accounted for. For each file:
+
+Input rows = Clean rows + Quarantined rows + Excluded (sales) rows
+
+The check must pass before a file is marked done. If it fails, the build stops.
+
+Rule order: each quarantined row gets only its first failing reason, checked in this order:
+
+1. DUPLICATE_TXN_NO
+2. UNKNOWN_TYPE
+3. MISSING_PARTY_CODE
+4. MISSING_MARKET
+5. INVALID_DATE (TXN_DATE or PAY_DATE)
+6. MISSING_PAY_DATE
+7. PAY_BEFORE_TXN
+8. UNKNOWN_UNIT
+9. MISSING_QTY_UNIT_RATE
+10. NON_NUMERIC_OR_NEGATIVE
+11. MISSING_MOISTURE
+12. MISSING_DEDUCTION
+13. AMOUNT_MISMATCH
+
+The counts below depend on this order.
+
+**Results per file**
+
+| File | Input | Clean | Quarantined | Excluded (sales) | Check |
+|---|---|---|---|---|---|
+| SCGP_kapas_2025_12.csv | 563 | 205 | 305 | 53 | PASS (205 + 305 + 53 = 563) |
+| SCGP_kapas_2026_01.csv | not processed (opened by mistake) | | | | |
+| SCGP_kapas_2026_02.csv to 2026_11.csv | not yet processed | | | | |
+
+**Quarantine reasons for SCGP_kapas_2025_12.csv**
+
+| Reason code | Rows | Basis |
+|---|---|---|
+| MISSING_MARKET | 156 | Our proposal, not yet raised with the client |
+| MISSING_DEDUCTION | 46 | Client answer (set aside); assumption to confirm |
+| MISSING_MOISTURE | 40 | Client answer (set aside); assumption to confirm |
+| MISSING_PAY_DATE | 29 | Our proposal, not yet raised with the client |
+| MISSING_PARTY_CODE | 22 | Our proposal, not yet raised with the client |
+| DUPLICATE_TXN_NO | 5 | Duplicate check |
+| PAY_BEFORE_TXN | 4 | Date check |
+| AMOUNT_MISMATCH | 3 | Rate basis and amount check |
+| Total | 305 | |
+
+**Full list of reason codes the pipeline can produce**
+
+- DUPLICATE_TXN_NO: TXN_NO already seen earlier in the same file. The first occurrence is kept.
+- UNKNOWN_TYPE: TYPE is not a purchase type (Kapas Kharidi, Purchase, PUR) or a sales type (Lint Sale, Seed Sale, Sale).
+- MISSING_PARTY_CODE: PARTY_CODE is blank.
+- MISSING_MARKET: MARKET is blank.
+- INVALID_DATE: TXN_DATE or PAY_DATE cannot be read as a date.
+- MISSING_PAY_DATE: PAY_DATE is blank.
+- PAY_BEFORE_TXN: PAY_DATE is earlier than TXN_DATE.
+- UNKNOWN_UNIT: UNIT is not Kg, Man or Qtl.
+- MISSING_QTY_UNIT_RATE: QTY, UNIT or RATE is blank.
+- NON_NUMERIC_OR_NEGATIVE: QTY, RATE, AMOUNT, moisture or deduction is not a valid non-negative number.
+- MISSING_MOISTURE: MOISTURE is blank.
+- MISSING_DEDUCTION: DEDUCTION_KG is blank.
+- AMOUNT_MISMATCH: AMOUNT matches neither rate basis within 1%.
+
+Excluded (not quarantined): rows whose TYPE is Lint Sale, Seed Sale or Sale. They are counted, kept in the raw layer, and not analysed.
+
+Clean rows in December: 29 are flagged High moisture (12%).
+
+**Rate basis of the 208 rows that reached the amount check (205 clean, 3 mismatched)**
+
+- 144 match the per-Man basis.
+- 61 match the per-Qtl basis, so their RATE is divided by 5 to get a per-Man rate.
+- 3 match neither basis and are quarantined as AMOUNT_MISMATCH.
+
+## Measures
+
+Each measure is defined once in the metrics layer and reused by SQL queries, reports and the dashboard.
+
+**Weight and deduction**
+
+- Weight in Man: Kg ÷ 20; Qtl × 5; Man as recorded.
+- Deduction in kg: if DEDUCTION_KG is a number, it is kg. If it is "x%", deduction kg = weight in kg × x ÷ 100.
+- Net weight (Man): weight in Man − (deduction kg ÷ 20).
+
+**Moisture**
+
+- Moisture reduction %: the number of full percentage points above 8%, minimum 0. Example: moisture 10 gives 2%. "High" counts as 12% and the row is flagged.
+- 8%-adjusted weight (Man): net weight (Man) × (1 − moisture reduction % ÷ 100).
+
+**Price**
+
+- Rate per Man: if AMOUNT matches the per-Man basis, RATE is used as is. If it matches the per-Qtl basis, RATE ÷ 5.
+- Effective price per Man (8% basis): AMOUNT ÷ 8%-adjusted weight (Man). AMOUNT is the price paid. No commission is deducted from it.
+- Same-day APMC rate per Man: the same-day, same-grade APMC price for the matched market, converted to per Man.
+- Market spread per Man: effective price per Man − same-day APMC rate per Man. Positive means the factory paid above market.
+- Total cost impact (Rs): market spread per Man × 8%-adjusted weight (Man). Positive means extra cost over market.
+- Weekly variance (Rs): sum of total cost impact by week, for each APMC benchmark.
+
+**Broker commission**
+
+- Broker commission (Rs): 1% of AMOUNT, for broker rows only. It is an extra cost on top of AMOUNT, shown separately. It is not part of the per-Man rate.
+- Open item: the file has no broker column, so the rule for identifying broker purchases is not yet set.
+
+**Payment**
+
+- Payment delay (days): PAY_DATE − TXN_DATE, in calendar days.
+
+**Client BRD measures** (rejections, holding stock, storage return, net realisation, margins): not yet defined. They are built only after the BRD PDF is read and each definition is agreed with the client. No formula is set for them until then.
+
+## Public market data
+
+- Sources: Agmarknet and data.gov.in.
+- Markets: Gondal APMC and Rajkot APMC, daily prices and arrivals, for the same 12-month period as the purchase files (December 2025 to November 2026).
+- Commodity name: taken exactly as it appears in the source portal and recorded in the decision log.
+- Unit: APMC prices are normally quoted per quintal. They are converted to per Man (1 Qtl = 5 Man), and the conversion is logged.
+- Logging: for each fetch, record the source dataset name, the fetch date and time, and every trading day a market has no data.
+- No manual edits are made to any source data.
+- Storage: Raw_APMC_prices holds the unchanged data. dim_APMC_calendar_audit is built from it.
+- Missing days are recorded and not filled. Purchase rows that fall on a missing day are reported in the data quality note.
+- Data is fetched only after the design is approved.
+
+## Checks
+
+**Schema checks (pandera), run at each pipeline step**
+
+- Correct data types.
+- Required and non-null fields.
+- Valid date range.
+- QTY, RATE and AMOUNT are non-negative numbers.
+- Moisture is a number, "High", or a number with %.
+- Deduction is a number or a number with %.
+
+**Duplicate check:** a repeated TXN_NO within a file is quarantined. The first occurrence is kept.
+
+**Unit check:** UNIT must be Kg, Man or Qtl. Any other value is quarantined as UNKNOWN_UNIT.
+
+**Rate basis and amount check:** AMOUNT must equal QTY × RATE on one of two bases, within 1% of AMOUNT:
+
+- per Man: Man × RATE
+- per Qtl: (Man ÷ 5) × RATE
+
+A row that matches neither basis is quarantined as AMOUNT_MISMATCH. The basis found for each row is counted and logged.
+
+**Date checks:** TXN_DATE and PAY_DATE must be valid dates. PAY_DATE must not be earlier than TXN_DATE.
+
+**Blank checks:** blank PARTY_CODE, MARKET, PAY_DATE, MOISTURE or DEDUCTION_KG is quarantined with its reason code.
+
+**Reconciliation:** the row accounting runs for every file. The build stops if it fails.
+
+**Market data check:** every missing APMC trading day is recorded, not filled.
+
+**Privacy check:** before every commit, scan the code, logs, outputs and repository for PARTY_NAME, MOBILE and any other personal data. The build stops if any is found.
+
+**Evidence file:** quarantine_SCGP_kapas_2025_12.csv contains only TXN_NO, source line number and reason. It has no names or mobile numbers.
+
+## First-slice results (SCGP_kapas_2025_12.csv)
+
+Result: input 563 = clean 205 + quarantined 305 + excluded 53. Check: PASS.
+
+Data observations from the file:
+
+- Duplicate TXN_NO: 5 rows (for example SC10059, SC10250, SC10253, SC10263, SC10489). Each pair has the same data.
+- AMOUNT too large by 10 times: SC10189 (200 Man at 1,383.46 should be 276,692; the file shows 2,766,920) and SC10348 (250 Man at 1,465.28 should be 366,320; the file shows 3,663,200).
+- Two rate bases in one file: UNIT does not show which basis a row uses, so the basis is set per row from AMOUNT.
+- Blank fields: MARKET (156 rows), PAY_DATE (29 rows), PARTY_CODE (22 rows), MOISTURE (40 rows), DEDUCTION_KG (46 rows).
+- MARKET has both "Gondal yard" and "Gondal". The assumption in the decision log treats them as one market. This must be confirmed before routing.
+- Sales rows: 53 (Lint Sale, Seed Sale, Sale) are excluded and counted.
+- 29 clean rows are flagged High moisture (12%).
+
+## Decision log
+
+**Confirmed by client (Hetal Patel's written answers)**
+
+1. Benchmark routing: Gondal yard purchases use Gondal APMC. Gate purchases use Rajkot APMC.
+2. Broker purchases are compared the same way as direct purchases. The 1% broker commission is extra, not part of the price.
+3. MOISTURE "High" = 12%, flagged.
+4. DEDUCTION "1%" = 1% of weight.
+5. Unclear rate or unit: set aside with a reason (quarantined).
+
+**Not decided by client. Our assumption, logged for her to confirm or reject**
+
+- Missing moisture or deduction is set aside with a reason (quarantined).
+- Grade mapping:
+  - Fine, A and Saaf go to Fine.
+  - Medium, B, Good and Avg go to Medium.
+  - Kala, C, Low and Stained go to Kala.
+- Kapas Kharidi and Purchase are purchases. Sales are excluded. Type PUR is also treated as a purchase.
+- Payment delay is in calendar days.
+- Report templates are populated from project data.
+
+**Our own proposals, not yet raised with the client**
+
+- Blank PARTY_CODE, MARKET or PAY_DATE is quarantined with its reason code.
+- MARKET "Gondal" and "Gondal yard" are treated as one market.
+- Unit conversion: Qtl = 5 Man; Kg ÷ 20 = Man.
+- Rate basis is set per row by the amount check (1% tolerance).
+- Dates are read day-first (DD/MM/YY).
+- REMARKS "trash" means cotton trash (foreign matter), not a test row. No row is removed for it.
+- Quarantine rule order is as listed in Row accounting.
+- Variety mapping: Shankar, Shankar 6 and S-6 as one variety; Bt Cotton, BT, BG-II and Bollgard as one group; Hybrid kept separate.
+
+**Open items**
+
+- Broker identification: the file has no broker column. The method must be agreed before broker commission is calculated.
+- BRD measures: definitions come from the BRD PDF and must be agreed with the client.
+
+## Project risks and mitigations
+
+1. **Client approval delay.** Weeks 2 to 4 wait for written approval. Mitigation: send by 17 December, follow up after a few days, and build nothing beyond the first slice before approval.
+2. **Benchmark coverage.** In December, 156 of 563 rows (28%) have a blank MARKET and cannot be matched to an APMC market. Mitigation: report the count in each file's row accounting and in the data quality note, and ask the client to confirm the rule.
+3. **Wrong unit or rate basis.** A mistake would misstate every price and spread. Mitigation: set the basis per row from AMOUNT, log the counts, and quarantine rows that match neither basis.
+4. **Reduced coverage from missing values.** 40 rows lack MOISTURE and 46 lack DEDUCTION_KG. Mitigation: show these counts in each file's row accounting so the effect on results is visible.
+5. **APMC data gaps and grade matching.** Missing market days weaken the same-day benchmark, and the grade mapping is not yet confirmed. Mitigation: log every missing day without filling it, and confirm the grade mapping before benchmarks are built.
+6. **Broker commission cannot be calculated yet.** The file has no broker column. Mitigation: agree the identification method with the client before the measure is built.
+7. **Personal data.** PARTY_NAME and MOBILE are in the raw file. Mitigation: the raw copy stays local, both fields are dropped when clean data is built, and the privacy check runs before every commit.
+8. **BRD measures not defined.** Mitigation: build them only after the BRD PDF is read and the definitions are agreed.
+9. **Source data errors** (for example AMOUNT values 10 times too large). Mitigation: the AMOUNT check quarantines these rows with a reason code, and the counts are reported to the client.
+
