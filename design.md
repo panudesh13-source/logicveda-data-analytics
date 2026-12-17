@@ -4,9 +4,9 @@ Client: Saurashtra Cotton Ginning and Pressing Pvt. Ltd. (Gondal, Rajkot)
 Client contact: Hetal Patel, Finance Head
 Release target: Phase 1 (v1.0.0)
 Status: Proposed design, pending written client approval
-Date sent to client: [DD/MM/2025]
-Prepared by: [Your name]
-Single point of contact: [Your name]
+Date sent to client:17/12/26
+Prepared by: Iddrisu Sualihu
+
 
 ---
 
