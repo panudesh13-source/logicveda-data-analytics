@@ -6,7 +6,10 @@ Release target: Phase 1 (v1.0.0)
 Status: Revised proposed design (Revision 3), pending written client approval
 Date sent to client:18/12/2026
 Prepared by: Iddrisu Sualihu
-
+Status: Approved by client for the first slice only (SCGP_kapas_2025_12.csv), Revision 3
+Approval received: 18/12/2026, from Hetal Patel
+Approval scope: first slice only. Work on the remaining 11 months and the APMC data fetch requires separate written approval.
+Still open: broker identification rule (awaiting client decision); MARKET = "Gondal" treated as Gondal yard (awaiting client confirmation); moisture reduction rate of 1 per cent per point (client to confirm separately).
 
 ---
 
@@ -324,7 +327,8 @@ Data observations from the file:
 
 - **Broker identification (awaiting client decision):** the source files have no broker column. The client must state the rule (for example a TYPE value, a list of party codes, or a column in another file). Until then, no broker commission is calculated. The 1% commission rule itself is confirmed.
 - **BRD measures:** definitions come from SaurashtraGinBRDv1.0.pdf and must be agreed with the client.
-
+- **Approval record:** the client approved Revision 3 for the first slice only on 18/12/2026. Build past the first slice requires separate written approval.
+- **Moisture reduction rate (awaiting client confirmation, separate step):** 1 per cent of weight per full point above or below 12. Approved as a proposal only.
 ## Project risks and mitigations
 
 1. **Client approval delay.** Weeks 2 to 4 wait for written approval. Mitigation: send the revised design by 17 December, follow up after a few days, and build nothing beyond the first slice before approval.
@@ -337,3 +341,12 @@ Data observations from the file:
 8. **BRD measures not defined.** Mitigation: build them only after the BRD PDF is read and the definitions are agreed.
 9. **Source data errors** (for example AMOUNT values 10 times too large). Mitigation: the AMOUNT check quarantines these rows with a reason code, and the counts are reported to the client.
 
+## Next steps
+
+1. First slice (SCGP_kapas_2025_12.csv): approved in writing on 18/12/2026. Its row accounting stands at 563 = 205 + 305 + 53.
+2. No build work beyond the first slice until the client approves that step in writing.
+3. The client confirms the moisture reduction rate (1 per cent per point) separately. Until then, any adjusted figures are marked provisional.
+4. Open decisions (broker identification, MARKET = "Gondal") stay open until the client decides.
+5. After the next approval, the row-accounting script runs on each remaining month, and each result is added to the row accounting table.
+6. Market data is fetched only after written approval, and each fetch is logged as described under Public market data.
+7. The approval date is recorded in this document and on the platform.
