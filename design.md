@@ -3,8 +3,9 @@
 Client: Saurashtra Cotton Ginning and Pressing Pvt. Ltd. (Gondal, Rajkot)
 Client contact: Hetal Patel, Finance Head
 Release target: Phase 1 (v1.0.0)
-Status: Proposed design, pending written client approval
-Date sent to client:17/12/26
+Status: Revised proposed design, pending written client approval
+Revision: 2 (moisture basis changed to 12 per cent; broker and routing rules made explicit)
+Date sent to client: 18/12/2026
 Prepared by: Iddrisu Sualihu
 
 
@@ -14,10 +15,10 @@ Prepared by: Iddrisu Sualihu
 
 This document describes the Phase 1 (v1.0.0) data pipeline and market analytics for Saurashtra Cotton Ginning and Pressing Pvt. Ltd.
 
-The pipeline loads the 12 monthly purchase files (SCGP_kapas_purchases_Dec25_Nov26.zip), checks every row, and compares each purchase with the same-day, same-grade APMC price for its market:
+The pipeline loads the 12 monthly purchase files (SCGP_kapas_purchases_Dec25_Nov26.zip), checks every row, and compares each purchase with the same-day, same-grade APMC price for its market, on a 12 per cent moisture basis:
 
 - Gondal yard purchases are compared with Gondal APMC.
-- Gate purchases are compared with Rajkot APMC.
+- Gate purchases (MARKET = "Factory gate") are compared with Rajkot APMC.
 
 The client's questions are: does the factory pay above the Rajkot market to keep farmers, and what does it cost?
 
@@ -48,10 +49,14 @@ Cleaning steps, in order:
 3. Standardise units to Man: Kg ÷ 20 = Man; Qtl × 5 = Man; Man as recorded.
 4. Set the rate basis per row using the amount check in Checks. The UNIT column does not reliably show the rate basis, so the basis is decided from AMOUNT.
 5. Keep PARTY_CODE as the farmer identifier.
-6. Moisture: "High" becomes 12% and the row is flagged. A number or a number with % becomes a numeric percentage. Blank moisture is quarantined.
-7. Deductions: a plain number is kg. A value with a percent sign (for example "1%") is 1% of the transaction weight, converted to kg. Blank deduction is quarantined.
+6. 'High' is kept as a text value, flagged, and treated as 12 per cent per the client's instruction. No number is guessed. Blank moisture is quarantined
+7. Deductions: a plain number is kg. A value with a percent sign (for example "1%") is 1 per cent of the transaction weight, converted to kg. Blank deduction is quarantined.
 8. Route each row to exactly one bucket: clean, quarantined, or excluded (sales).
-9. Benchmark join: Gondal yard purchases are matched to the same-day, same-grade Gondal APMC price. Gate purchases are matched to the same-day, same-grade Rajkot APMC price.
+9. Benchmark routing:
+   - MARKET = "Gondal yard" → matched to the same-day, same-grade Gondal APMC price.
+   - MARKET = "Factory gate" → matched to the same-day, same-grade Rajkot APMC price.
+   - MARKET = "Gondal" (without "yard") → treated as Gondal yard until the client confirms (see Decision log).
+   - Blank MARKET → quarantined (see Row accounting).
 
 Output: Parquet files, queried with DuckDB. Raw and quarantined records are kept separate from the clean dimension and fact tables. Weekly and monthly summary tables feed the Streamlit dashboard, the findings report (up to six pages), the populated report templates, and the data quality note.
 
@@ -71,7 +76,7 @@ Build order: raw load, then validate, then quarantine or clean, then fact table,
 - dim_variety_grade: standard variety and grade lookup, using the proposed mappings in the Decision log until the client confirms them.
 - dim_farmer: PARTY_CODE and VILLAGE only. PARTY_NAME and MOBILE are excluded.
 - dim_APMC_calendar_audit: trading days, missing Gondal and Rajkot dates, and fetch timestamps.
-- fact_kapas_purchases: one row per clean purchase. Columns: TXN_NO, TXN_DATE, PAY_DATE, payment delay in days, VARIETY, GRADE, MARKET, benchmark market, MOISTURE, High flag, weight in Man, deduction kg, net weight in Man, rate per Man, AMOUNT, broker commission (separate), 8%-adjusted weight, APMC benchmark rate per Man, and spread.
+- fact_kapas_purchases: one row per clean purchase. Columns: TXN_NO, TXN_DATE, PAY_DATE, payment delay in days, VARIETY, GRADE, MARKET, benchmark market, MOISTURE, High flag, weight in Man, deduction kg, net weight in Man, rate per Man, AMOUNT, broker flag, broker commission (separate, where a broker is identified), 12%-adjusted weight, APMC benchmark rate per Man, and spread.
 - agg_weekly_price_comparison: weekly roll-up of factory purchase prices against Gondal APMC and Rajkot APMC, with the total rupee variance.
 
 Every table is built with SQL saved in the repository, so each table can be rebuilt from the raw layer.
@@ -82,7 +87,7 @@ Every row in every file must be accounted for. For each file:
 
 Input rows = Clean rows + Quarantined rows + Excluded (sales) rows
 
-The check must pass before a file is marked done. If it fails, the build stops.
+Each row is counted in exactly one column. The check must pass before a file is marked done. If it fails, the build stops.
 
 Rule order: each quarantined row gets only its first failing reason, checked in this order:
 
@@ -100,7 +105,7 @@ Rule order: each quarantined row gets only its first failing reason, checked in 
 12. MISSING_DEDUCTION
 13. AMOUNT_MISMATCH
 
-The counts below depend on this order.
+Excluded (sales) rows are checked for TYPE only. They are counted under Excluded and are not quarantined.
 
 **Results per file**
 
@@ -112,17 +117,19 @@ The counts below depend on this order.
 
 **Quarantine reasons for SCGP_kapas_2025_12.csv**
 
+Each quarantined row is counted once, under the first rule it fails.
+
 | Reason code | Rows | Basis |
 |---|---|---|
-| MISSING_MARKET | 156 | Our proposal, not yet raised with the client |
+| MISSING_MARKET | 156 | Our proposal; awaiting client decision |
 | MISSING_DEDUCTION | 46 | Client answer (set aside); assumption to confirm |
 | MISSING_MOISTURE | 40 | Client answer (set aside); assumption to confirm |
-| MISSING_PAY_DATE | 29 | Our proposal, not yet raised with the client |
-| MISSING_PARTY_CODE | 22 | Our proposal, not yet raised with the client |
+| MISSING_PAY_DATE | 29 | Our proposal; awaiting client decision |
+| MISSING_PARTY_CODE | 22 | Our proposal; awaiting client decision |
 | DUPLICATE_TXN_NO | 5 | Duplicate check |
 | PAY_BEFORE_TXN | 4 | Date check |
 | AMOUNT_MISMATCH | 3 | Rate basis and amount check |
-| Total | 305 | |
+| Total quarantined | 305 | 205 + 305 + 53 = 563 |
 
 **Full list of reason codes the pipeline can produce**
 
@@ -142,7 +149,7 @@ The counts below depend on this order.
 
 Excluded (not quarantined): rows whose TYPE is Lint Sale, Seed Sale or Sale. They are counted, kept in the raw layer, and not analysed.
 
-Clean rows in December: 29 are flagged High moisture (12%).
+Flagged rows: 29 clean rows have MOISTURE "High" and carry the High flag. They stay in the clean table.
 
 **Rate basis of the 208 rows that reached the amount check (205 clean, 3 mismatched)**
 
@@ -160,24 +167,28 @@ Each measure is defined once in the metrics layer and reused by SQL queries, rep
 - Deduction in kg: if DEDUCTION_KG is a number, it is kg. If it is "x%", deduction kg = weight in kg × x ÷ 100.
 - Net weight (Man): weight in Man − (deduction kg ÷ 20).
 
-**Moisture**
+**Moisture (12 per cent basis)**
 
-- Moisture reduction %: the number of full percentage points above 8%, minimum 0. Example: moisture 10 gives 2%. "High" counts as 12% and the row is flagged.
-- 8%-adjusted weight (Man): net weight (Man) × (1 − moisture reduction % ÷ 100).
+- Standard moisture basis: 12 per cent.
+- Moisture reduction %: the number of full percentage points above 12, minimum 0. Example: moisture 14 gives 2%. Moisture at or below 12 gives 0%.
+-"'High' rows are flagged and treated as 12 per cent, so the reduction is 0%
+- 12%-adjusted weight (Man): net weight (Man) × (1 − moisture reduction % ÷ 100).
 
 **Price**
 
 - Rate per Man: if AMOUNT matches the per-Man basis, RATE is used as is. If it matches the per-Qtl basis, RATE ÷ 5.
-- Effective price per Man (8% basis): AMOUNT ÷ 8%-adjusted weight (Man). AMOUNT is the price paid. No commission is deducted from it.
+- Effective price per Man (12% basis): AMOUNT ÷ 12%-adjusted weight (Man). AMOUNT is the price paid. No commission is deducted from it.
 - Same-day APMC rate per Man: the same-day, same-grade APMC price for the matched market, converted to per Man.
 - Market spread per Man: effective price per Man − same-day APMC rate per Man. Positive means the factory paid above market.
-- Total cost impact (Rs): market spread per Man × 8%-adjusted weight (Man). Positive means extra cost over market.
+- Total cost impact (Rs): market spread per Man × 12%-adjusted weight (Man). Positive means extra cost over market.
 - Weekly variance (Rs): sum of total cost impact by week, for each APMC benchmark.
 
 **Broker commission**
 
-- Broker commission (Rs): 1% of AMOUNT, for broker rows only. It is an extra cost on top of AMOUNT, shown separately. It is not part of the per-Man rate.
-- Open item: the file has no broker column, so the rule for identifying broker purchases is not yet set.
+- Broker commission (Rs): 1% of AMOUNT, for rows identified as broker purchases only. It is an extra cost on top of AMOUNT, shown separately. It is not part of the per-Man rate.
+- Broker purchases are compared with the APMC benchmark on the same basis as direct purchases.
+- Open item: the source files have no broker column. Until the client gives the identification rule, no broker commission is calculated and the broker flag is empty.
+
 
 **Payment**
 
@@ -241,23 +252,26 @@ Data observations from the file:
 - AMOUNT too large by 10 times: SC10189 (200 Man at 1,383.46 should be 276,692; the file shows 2,766,920) and SC10348 (250 Man at 1,465.28 should be 366,320; the file shows 3,663,200).
 - Two rate bases in one file: UNIT does not show which basis a row uses, so the basis is set per row from AMOUNT.
 - Blank fields: MARKET (156 rows), PAY_DATE (29 rows), PARTY_CODE (22 rows), MOISTURE (40 rows), DEDUCTION_KG (46 rows).
-- MARKET has both "Gondal yard" and "Gondal". The assumption in the decision log treats them as one market. This must be confirmed before routing.
+- MARKET contains "Gondal yard", "Gondal" and "Factory gate". Routing rules are in Data flow, step 9.
 - Sales rows: 53 (Lint Sale, Seed Sale, Sale) are excluded and counted.
-- 29 clean rows are flagged High moisture (12%).
+- 29 clean rows have MOISTURE "High" and are flagged.
 
 ## Decision log
 
-**Confirmed by client (Hetal Patel's written answers)**
+
+## Confirmed by client 
 
 1. Benchmark routing: Gondal yard purchases use Gondal APMC. Gate purchases use Rajkot APMC.
-2. Broker purchases are compared the same way as direct purchases. The 1% broker commission is extra, not part of the price.
-3. MOISTURE "High" = 12%, flagged.
+2. Broker purchases are compared the same way as direct purchases. The 1% broker commission is charged on top of the price and is not part of it.
+3. MOISTURE "High" is flagged and treated as 12 per cent. No value is guessed.
 4. DEDUCTION "1%" = 1% of weight.
 5. Unclear rate or unit: set aside with a reason (quarantined).
+6. Standard moisture basis is 12 per cent.
 
-**Not decided by client. Our assumption, logged for her to confirm or reject**
+## Not decided by client (our assumption, for the client to confirm or reject)
 
-- Missing moisture or deduction is set aside with a reason (quarantined).
+- Moisture reduction rate: 1% of weight for each full percentage point above 12, minimum 0. The client set the 12 per cent basis but did not state the reduction rate.
+- Missing moisture or deduction: set aside with a reason (quarantined).
 - Grade mapping:
   - Fine, A and Saaf go to Fine.
   - Medium, B, Good and Avg go to Medium.
@@ -265,32 +279,38 @@ Data observations from the file:
 - Kapas Kharidi and Purchase are purchases. Sales are excluded. Type PUR is also treated as a purchase.
 - Payment delay is in calendar days.
 - Report templates are populated from project data.
+- MARKET "Gondal" (without "yard") is treated as Gondal yard.
 
-**Our own proposals, not yet raised with the client**
+## Our own proposals (not yet raised with the client)
 
-- Blank PARTY_CODE, MARKET or PAY_DATE is quarantined with its reason code.
-- MARKET "Gondal" and "Gondal yard" are treated as one market.
+- Blank PARTY_CODE, MARKET or PAY_DATE: quarantined with its reason code.
 - Unit conversion: Qtl = 5 Man; Kg ÷ 20 = Man.
-- Rate basis is set per row by the amount check (1% tolerance).
-- Dates are read day-first (DD/MM/YY).
+- Rate basis: set per row by the amount check (1% tolerance).
+- Dates: read day-first (DD/MM/YY).
 - REMARKS "trash" means cotton trash (foreign matter), not a test row. No row is removed for it.
-- Quarantine rule order is as listed in Row accounting.
-- Variety mapping: Shankar, Shankar 6 and S-6 as one variety; Bt Cotton, BT, BG-II and Bollgard as one group; Hybrid kept separate.
+- Quarantine rule order: as listed in Row accounting of the design document.
+- Variety mapping:
+  - Shankar, Shankar 6 and S-6 as one variety.
+  - Bt Cotton, BT, BG-II and Bollgard as one group.
+  - Hybrid kept separate.
 
+## Open items
+
+- Broker identification: the source files have no broker column. The client must state the rule (for example a TYPE value, a list of party codes, or a column in another file). Until then, no broker commission is calculated.
+- BRD measures: definitions come from SaurashtraGinBRDv1.0.pdf and must be agreed with the client.
 **Open items**
 
-- Broker identification: the file has no broker column. The method must be agreed before broker commission is calculated.
+- Broker identification: the source files have no broker column. The client must state the rule (for example a TYPE value, party codes, or a column in another file). Until then, no broker commission is calculated.
 - BRD measures: definitions come from the BRD PDF and must be agreed with the client.
 
 ## Project risks and mitigations
 
-1. **Client approval delay.** Weeks 2 to 4 wait for written approval. Mitigation: send by 17 December, follow up after a few days, and build nothing beyond the first slice before approval.
+1. **Client approval delay.** Weeks 2 to 4 wait for written approval. Mitigation: send the revised design by 18 December, follow up after a few days, and build nothing beyond the first slice before approval.
 2. **Benchmark coverage.** In December, 156 of 563 rows (28%) have a blank MARKET and cannot be matched to an APMC market. Mitigation: report the count in each file's row accounting and in the data quality note, and ask the client to confirm the rule.
 3. **Wrong unit or rate basis.** A mistake would misstate every price and spread. Mitigation: set the basis per row from AMOUNT, log the counts, and quarantine rows that match neither basis.
 4. **Reduced coverage from missing values.** 40 rows lack MOISTURE and 46 lack DEDUCTION_KG. Mitigation: show these counts in each file's row accounting so the effect on results is visible.
 5. **APMC data gaps and grade matching.** Missing market days weaken the same-day benchmark, and the grade mapping is not yet confirmed. Mitigation: log every missing day without filling it, and confirm the grade mapping before benchmarks are built.
-6. **Broker commission cannot be calculated yet.** The file has no broker column. Mitigation: agree the identification method with the client before the measure is built.
+6. **Broker commission cannot be calculated yet.** The source has no broker column. Mitigation: obtain the identification rule from the client before the measure is built.
 7. **Personal data.** PARTY_NAME and MOBILE are in the raw file. Mitigation: the raw copy stays local, both fields are dropped when clean data is built, and the privacy check runs before every commit.
 8. **BRD measures not defined.** Mitigation: build them only after the BRD PDF is read and the definitions are agreed.
 9. **Source data errors** (for example AMOUNT values 10 times too large). Mitigation: the AMOUNT check quarantines these rows with a reason code, and the counts are reported to the client.
-
