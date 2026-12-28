@@ -30,9 +30,8 @@
 - Missing market dates have not been manually filled.
 
 ## Original Download Location
-Downloads/Agmarknet_Market_Data/
+## Raw Data Files
+- `market_data/Gondal_APMC_cotton.csv`
+- `market_data/Rajkot_APMC_cotton.csv`
 
-- Gondal_APMC_cotton.csv
-- Rajkot_APMC_cotton.csv
-
-Note: The CSV files are preserved in their original downloaded format.
+Both original Agmarknet CSV files are stored unchanged in this repository.
