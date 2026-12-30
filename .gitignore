@@ -221,3 +221,26 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+# # Do not upload confidential client purchase files
+# /data/SCGP_kapas_*.csv
+# /data/raw/client_purchase/*.csv
+
+# # Python cache
+# __pycache__/
+# *.pyc
+
+# # Virtual environment
+# .venv/
+# venv/
+
+# Confidential client data
+/data/SCGP_kapas_*.csv
+/data/raw/client_purchase/*.csv
+
+# Python cache
+__pycache__/
+*.pyc
+
+# Virtual environment
+.venv/
+venv/
