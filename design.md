@@ -3,13 +3,13 @@
 Client: Saurashtra Cotton Ginning and Pressing Pvt. Ltd. (Gondal, Rajkot)
 Client contact: Hetal Patel, Finance Head
 Release target: Phase 1 (v1.0.0)
-Status: Revised proposed design (Revision 3), pending written client approval
-Date sent to client:18/12/2026
+Status: Revision 4 – January Release morning sheet approved by client
+Date sent to client: 18/12/2026
 Prepared by: Iddrisu Sualihu
-Status: Approved by client for the first slice only (SCGP_kapas_2025_12.csv), Revision 3
-Approval received: 18/12/2026, from Hetal Patel
-Approval scope: first slice only. Work on the remaining 11 months and the APMC data fetch requires separate written approval.
-Still open: broker identification rule (awaiting client decision); MARKET = "Gondal" treated as Gondal yard (awaiting client confirmation); moisture reduction rate of 1 per cent per point (client to confirm separately).
+Revision 3 approval: First slice only (SCGP_kapas_2025_12.csv), received 18/12/2026 from Hetal Patel.
+Revision 4 approval: January morning sheet terms approved by Hetal Patel on 30/12/2026.
+Approval scope: Daily morning sheet included in January release under the approved terms. Loading and Rajkot rate integration can start before the January release date.
+Still open: Broker identification rule; MARKET = "Gondal" treated as Gondal yard; moisture adjustment calculation per point, if not separately confirmed.
 
 ---
 
@@ -350,3 +350,34 @@ Data observations from the file:
 5. After the next approval, the row-accounting script runs on each remaining month, and each result is added to the row accounting table.
 6. Market data is fetched only after written approval, and each fetch is logged as described under Public market data.
 7. The approval date is recorded in this document and on the platform.
+
+---
+
+## Revision 4 – January Release: Daily Morning Sheet
+
+**Client approval:** Approved by Hetal Patel on 30/12/2026.
+
+### Approved Requirements
+
+1. Moisture basis: 12 per cent.
+2. Rows with MOISTURE recorded as "High" must be flagged.
+3. A 1% deduction means 1 per cent of transaction weight.
+4. The daily morning sheet must be sent by 9 AM.
+5. If the Rajkot APMC rate is unavailable at 9 AM, send the sheet on time and mark the comparison as "Pending - Rate Not Available".
+6. Old or estimated Rajkot rates must not be used.
+7. Update the comparison when the verified rate becomes available.
+
+### Estimated Effort
+
+- Daily purchase data loading and validation: 2 working days.
+- Rajkot APMC rate integration: 2 working days.
+- Moisture adjustment and price calculation: 1 working day.
+- Morning sheet generation and delivery setup: 1 working day.
+
+**Total: 6 working days.**
+
+Loading and rate integration can start before the January release date.
+
+### Scope Change
+
+Lower-priority dashboard work is deferred to prioritise the daily morning sheet.
