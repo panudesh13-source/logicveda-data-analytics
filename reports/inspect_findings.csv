@@ -1,0 +1,66 @@
+Category,Finding,Value
+Dataset Overview,Total Rows,4235.0
+Dataset Overview,Total Columns,19.0
+Missing Values,TXN_NO,0.0
+Missing Values,TXN_DATE,0.0
+Missing Values,TYPE,0.0
+Missing Values,PARTY_CODE,162.0
+Missing Values,PARTY_NAME,0.0
+Missing Values,MOBILE,978.0
+Missing Values,VILLAGE,365.0
+Missing Values,VARIETY,0.0
+Missing Values,GRADE,0.0
+Missing Values,QTY,0.0
+Missing Values,UNIT,0.0
+Missing Values,RATE,0.0
+Missing Values,AMOUNT,0.0
+Missing Values,MARKET,1291.0
+Missing Values,PAY_DATE,346.0
+Missing Values,REMARKS,1784.0
+Missing Values,MOISTURE,838.0
+Missing Values,DEDUCTION_KG,1028.0
+Missing Values,Source_Month,0.0
+Duplicate Records,Total Duplicates,56.0
+Numeric Summary,MOBILE - count,3257.0
+Numeric Summary,MOBILE - mean,9576538331.649984
+Numeric Summary,MOBILE - std,254340225.94255057
+Numeric Summary,MOBILE - min,9103394739.0
+Numeric Summary,MOBILE - 25%,9361627902.0
+Numeric Summary,MOBILE - 50%,9577985930.0
+Numeric Summary,MOBILE - 75%,9803479131.0
+Numeric Summary,MOBILE - max,9997690870.0
+Numeric Summary,QTY - count,4235.0
+Numeric Summary,QTY - mean,529.9957497048406
+Numeric Summary,QTY - std,2257.014838891569
+Numeric Summary,QTY - min,1.0
+Numeric Summary,QTY - 25%,30.0
+Numeric Summary,QTY - 50%,100.0
+Numeric Summary,QTY - 75%,200.0
+Numeric Summary,QTY - max,50000.0
+Numeric Summary,RATE - count,4235.0
+Numeric Summary,RATE - mean,3019.1942573789847
+Numeric Summary,RATE - std,2554.8331855306146
+Numeric Summary,RATE - min,1063.89
+Numeric Summary,RATE - 25%,1327.875
+Numeric Summary,RATE - 50%,1484.78
+Numeric Summary,RATE - 75%,6150.0
+Numeric Summary,RATE - max,9070.0
+Numeric Summary,AMOUNT - count,4235.0
+Numeric Summary,AMOUNT - mean,321889.76340023614
+Numeric Summary,AMOUNT - std,721377.5294608496
+Numeric Summary,AMOUNT - min,3852.0
+Numeric Summary,AMOUNT - 25%,90188.5
+Numeric Summary,AMOUNT - 50%,165193.0
+Numeric Summary,AMOUNT - 75%,279123.0
+Numeric Summary,AMOUNT - max,29044400.0
+Grade Analysis,B,481.0
+Grade Analysis,Avg,464.0
+Grade Analysis,Medium,462.0
+Grade Analysis,A,376.0
+Grade Analysis,Saaf,368.0
+Grade Analysis,Fine,363.0
+Grade Analysis,Stained,359.0
+Grade Analysis,Good,350.0
+Grade Analysis,C,341.0
+Grade Analysis,Low,340.0
+Grade Analysis,Kala,331.0
